@@ -29,7 +29,12 @@ Examples (from repo):
 
 If you change persistent formats (bunkers.yml) — note: current work migrated keys to UUID and world names to `*.slime`. This is a full migration; do not implement legacy fallbacks unless requested.
 
-When in doubt: run `mvn clean package` and test on a local aspaper server with the required plugins (ASP, WorldEdit, Citizens, DecentHolograms). The repo's `pom.xml` still targets the ASP backend.
+When in doubt: run `GITHUB_TOKEN=$(gh auth token) ./gradlew build` (jar in `build/libs/`) and test on a local aspaper server with the required plugins (BGSCore, ASP, WorldEdit, WorldGuard, Citizens, DecentHolograms, AxVaults, NextGens).
+
+Build notes:
+- Gradle via the shared BGS convention plugin (`me.remag501.bgs.paper-plugin`); every dependency in `build.gradle` is `compileOnly` (server-provided). Third-party repositories use `content {}` filters.
+- Versions come only from git tags (`vX.Y.Z`); never add a `version=` to `gradle.properties` or hard-code one in `plugin.yml` (it uses `'${version}'`).
+- NextGens has no public Maven repo: `stubs/nextgens` is a compile-only API stub. If you call a new NextGens method, add it to the stub with the exact real signature.
 
 Quick grep targets for agents:
 - `bootstrapRuntimeSystems` `teardownRuntimeSystems` (BunkerCreationManager)
