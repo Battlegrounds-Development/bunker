@@ -161,11 +161,29 @@ public class BunkerAdminCommand implements CommandExecutor, TabCompleter {
                 }
 
                 String playerLevel = args[2];
+                if (!bunkerCreationManager.isKnownLevel(playerLevel)) {
+                    sender.sendMessage(ChatColor.RED + "The upgrade " + playerLevel + " does not exist!");
+                    return true;
+                }
+                if (bunkerCreationManager.hasUpgrade(player.getUniqueId(), playerLevel)) {
+                    sender.sendMessage(ChatColor.RED + "The upgrade " + playerLevel + " is already owned!");
+                    return true;
+                }
 
-                if (bunkerCreationManager.upgradeBunker(player, playerLevel))
-                    sender.sendMessage(ChatColor.GREEN + "Granted the upgrade " + playerLevel + "!");
-                else
-                    sender.sendMessage(ChatColor.RED + "The upgrade " + playerLevel + " is already owned or does not exist!");
+                // The bunker world is usually unloaded; load (and bootstrap) it before building the upgrade.
+                String upgradeWorldName = bunkerCreationManager.getWorldName(player.getUniqueId());
+                worldLifecycleService.executeWhenWorldReady(upgradeWorldName,
+                        world -> bunkerCreationManager.bootstrapRuntimeSystems(world, player.getUniqueId()),
+                        world -> {
+                            if (bunkerCreationManager.upgradeBunker(player, playerLevel, world)) {
+                                sender.sendMessage(ChatColor.GREEN + "Granted the upgrade " + playerLevel + "!");
+                            } else {
+                                sender.sendMessage(ChatColor.RED + "The upgrade " + playerLevel + " is already owned or does not exist!");
+                            }
+                            // Unload it again if nobody is inside.
+                            worldLifecycleService.scheduleUnloadCheck(world.getName());
+                        },
+                        () -> sender.sendMessage(ChatColor.RED + "Could not load bunker world: " + upgradeWorldName));
                 return true;
 
             case "tp":

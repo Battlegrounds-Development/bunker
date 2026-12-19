@@ -76,29 +76,36 @@ public class BunkerCreationManager {
         return bunkerConfigManager;
     }
 
-    public boolean upgradeBunker(Player player, String bunkerLevel) {
-        // Update bunker config to show upgrades
+    /** Whether {@code bunkerLevel} is an upgrade defined in config.yml. */
+    public boolean isKnownLevel(String bunkerLevel) {
+        return bunkerConfigManager.getBunkerInstance(bunkerLevel) != null;
+    }
+
+    /** Whether the player already owns {@code bunkerLevel}. */
+    public boolean hasUpgrade(UUID playerId, String bunkerLevel) {
+        return bunkerConfig.getConfig().getStringList(getPlayerBasePath(playerId) + ".upgrades").contains(bunkerLevel);
+    }
+
+    /**
+     * Records the upgrade for the player and builds it into their (loaded) bunker world.
+     * The caller must load the world first, e.g. with BunkerWorldLifecycleService#executeWhenWorldReady.
+     *
+     * @return false if the level isn't defined in config.yml or the player already owns it
+     */
+    public boolean upgradeBunker(Player player, String bunkerLevel, World world) {
+        if (!isKnownLevel(bunkerLevel)) {
+            return false;
+        }
+
         UUID playerId = player.getUniqueId();
         String upgradesPath = getPlayerBasePath(playerId) + ".upgrades";
         List<String> upgrades = bunkerConfig.getConfig().getStringList(upgradesPath);
-        if (!upgrades.contains(bunkerLevel)) {
-            upgrades.add(bunkerLevel);
-            bunkerConfig.getConfig().set(upgradesPath, upgrades);
-            bunkerConfig.save();
-        } else {
+        if (upgrades.contains(bunkerLevel)) {
             return false;
         }
-
-        // Get world and upgrade bunker
-        String worldName = getWorldName(playerId);
-        if (worldName == null || worldName.isBlank()) {
-            return false;
-        }
-
-        World world = Bukkit.getWorld(worldName);
-        if (world == null) {
-            return false;
-        }
+        upgrades.add(bunkerLevel);
+        bunkerConfig.getConfig().set(upgradesPath, upgrades);
+        bunkerConfig.save();
 
         return upgradeBunkerWorld(world, bunkerLevel, player);
     }
@@ -124,12 +131,15 @@ public class BunkerCreationManager {
         bunkerConfig.getConfig().set(getPlayerBasePath(playerId) + ".world", worldName + ".slime");
         bunkerConfig.save();
 
-        // Add generators to bunker (needs to belong to player)
-        BunkerInstance bunkerInstance = bunkerConfigManager.getBunkerInstance("main");
-        World world = Bukkit.getWorld(worldName);
-        generatorService.createGenerator(player, world, bunkerInstance);
-
         return true;
+    }
+
+    /**
+     * Places the "main" level's generators, owned by the player, in their newly assigned bunker.
+     * Call once the world is loaded: a freshly assigned bunker world usually isn't.
+     */
+    public void placeStarterGenerators(Player player, World world) {
+        generatorService.createGenerator(player, world, bunkerConfigManager.getBunkerInstance("main"));
     }
 
     public String getWorldName(UUID playerId) {

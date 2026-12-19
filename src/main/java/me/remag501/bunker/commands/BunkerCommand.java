@@ -38,11 +38,16 @@ public class BunkerCommand implements CommandExecutor {
 
         if (args.length == 0 || args[0].equalsIgnoreCase("home")) {
             // Teleport to own bunker after ensuring the slime world is loaded.
+            // Players without a bunker are assigned the next free one.
+            boolean newlyAssigned = false;
             if (!bunkerCreationManager.hasBunker(player.getUniqueId())) {
-//                player.sendMessage(bunkerConfigManager.getMessage("noBunker"));
-                bunkerCreationManager.assignBunker(player);
-//                return true;
+                if (!bunkerCreationManager.assignBunker(player)) {
+                    player.sendMessage(bunkerConfigManager.getMessage("outOfBunkers"));
+                    return true;
+                }
+                newlyAssigned = true;
             }
+            boolean placeStarterGenerators = newlyAssigned;
 
             String worldName = bunkerCreationManager.getWorldName(player.getUniqueId());
             if (worldName == null || worldName.isBlank()) {
@@ -53,6 +58,9 @@ public class BunkerCommand implements CommandExecutor {
             worldLifecycleService.executeWhenWorldReady(worldName,
                     world -> bunkerCreationManager.bootstrapRuntimeSystems(world, player.getUniqueId()),
                     world -> {
+                        if (placeStarterGenerators) {
+                            bunkerCreationManager.placeStarterGenerators(player, world);
+                        }
                         player.teleport(world.getSpawnLocation());
                         player.sendMessage(bunkerConfigManager.getMessage("homeMsg"));
                     },
