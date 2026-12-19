@@ -1,5 +1,5 @@
-name: ${project.name}
-version: ${project.version}
+name: BGSBunker
+version: '${version}'
 
 author: Remag501
 main: me.remag501.bunker.BunkerPlugin
@@ -42,6 +42,7 @@ permissions:
 
 
 depend:
+  - BGSCore
   - WorldEdit
   - Citizens
   - DecentHolograms
