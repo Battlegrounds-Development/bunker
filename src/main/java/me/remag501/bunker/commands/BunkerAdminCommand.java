@@ -66,8 +66,9 @@ public class BunkerAdminCommand implements CommandExecutor, TabCompleter {
                         sender.sendMessage(ChatColor.RED + "Amount must be a positive number.");
                         return true;
                     }
-                    bunkerCreationManager.addBunkers(amount, sender);
-                    sender.sendMessage(ChatColor.GREEN + "Starting creation for " + amount + " bunkers.");
+                    if (bunkerCreationManager.addBunkers(amount, sender)) {
+                        sender.sendMessage(ChatColor.GREEN + "Starting creation for " + amount + " bunkers.");
+                    }
                 } catch (NumberFormatException e) {
                     sender.sendMessage(ChatColor.RED + "Invalid number.");
                 }

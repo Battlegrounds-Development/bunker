@@ -296,10 +296,15 @@ public class BunkerCreationManager {
 
     // ---------------- Bunker World Creation ----------------
 
+    /**
+     * Starts creating {@code count} new bunker worlds, one every 3 seconds.
+     *
+     * @return true if the batch was started
+     */
     public boolean addBunkers(int count, CommandSender sender) {
         if (!(sender instanceof Player)) {
             sender.sendMessage("Only players can run this command.");
-            return true;
+            return false;
         }
 
         Player player = (Player) sender;
@@ -307,34 +312,34 @@ public class BunkerCreationManager {
 
         if (runningTasks.contains(playerId)) {
             player.sendMessage(ChatColor.RED + "A bunker creation task is already running.");
-            return true;
+            return false;
         }
 
         runningTasks.add(playerId);
-        int oldTotal = getTotalBunkers();
-        setTotalBunkers(oldTotal + count);
 
-        // Using your TaskService
-        // UUID: playerId (so it's owned by them)
-        // Category: "bunker-batch" (keeps it specific)
-        // Delay: 0, Interval: 60 (3 seconds)
+        // Delay: 0, Interval: 60 ticks (3 seconds) between worlds
         taskService.subscribe(playerId, "bunker-batch", 0, 60, (iteration) -> {
-            // 'iteration' is the 'elapsed' count from your TaskManager
+            // 'iteration' is the 'elapsed' tick count; with interval 60 it is 0, 60, 120, ...
+            int created = iteration / 60;
 
-            // 1. Check if we are finished
-            if (iteration >= count) {
+            if (created >= count) {
                 sender.sendMessage(ChatColor.GREEN + "Successfully created " + count + " bunkers.");
-                bunkerConfig.reload();
                 runningTasks.remove(playerId);
                 return true; // Terminate the task
             }
 
-            // 2. Determine the specific world number
-            String worldName = "bunker_" + (oldTotal + iteration);
+            // totalBunkers only counts worlds that were actually created, so the next index is the total.
+            int index = getTotalBunkers();
+            String worldName = "bunker_" + index;
 
-            // 3. Trigger creation
-            player.sendMessage(ChatColor.GRAY + "Generating " + worldName + "... (" + (iteration + 1) + "/" + count + ")");
-            createBunkerWorld(worldName);
+            player.sendMessage(ChatColor.GRAY + "Generating " + worldName + "... (" + (created + 1) + "/" + count + ")");
+            if (!createBunkerWorld(worldName)) {
+                sender.sendMessage(ChatColor.RED + "Failed to create " + worldName + " (see console). Created "
+                        + created + "/" + count + " bunkers; stopping.");
+                runningTasks.remove(playerId);
+                return true;
+            }
+            setTotalBunkers(index + 1);
 
             return false; // Continue to next interval
         });
@@ -342,7 +347,12 @@ public class BunkerCreationManager {
         return true;
     }
 
-    public void createBunkerWorld(String worldName) {
+    /**
+     * Clones the template into a new slime world and schedules its content setup.
+     *
+     * @return false if the world could not be created
+     */
+    public boolean createBunkerWorld(String worldName) {
         logger.info("Initializing creation for: " + worldName);
         BunkerInstance bunkerInstance = bunkerConfigManager.getBunkerInstance("main");
         String templateWorldName = bunkerConfigManager.getTemplateWorldName();
@@ -350,12 +360,12 @@ public class BunkerCreationManager {
 
         if (templateWorldName == null || templateWorldName.isBlank()) {
             logger.severe("Config key 'templateWorldName' is missing or empty. Cannot clone bunker world: " + worldName);
-            return;
+            return false;
         }
 
         if (!tryCreateAspWorld(worldName, templateWorldName)) {
             logger.severe("ASP bunker world creation failed for '" + worldName + "'. No legacy backend fallback remains.");
-            return;
+            return false;
         }
 
         // 2. Wait for the world to be loaded using TaskService
@@ -379,6 +389,7 @@ public class BunkerCreationManager {
             logger.warning("World " + worldName + " not yet visible. Retrying...");
             return false; // Keep checking
         });
+        return true;
     }
 
     private boolean tryCreateAspWorld(String worldName, String templateWorldName) {
