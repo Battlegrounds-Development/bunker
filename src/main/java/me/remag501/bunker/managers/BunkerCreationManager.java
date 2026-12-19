@@ -235,13 +235,18 @@ public class BunkerCreationManager {
      */
     public void teardownRuntimeSystems(World world) {
 
+        // NPC clones are tracked by world name, so remove them first: they must go even if the
+        // owner lookup below fails (otherwise the Citizens clones outlive the world).
+        npcService.removeSessionNpcs(world.getName());
+
         UUID ownerId;
         if (world.getName().equalsIgnoreCase("bunker_preview")) {
             ownerId = null;
         } else {
             ownerId = getOwnerByWorldName(world.getName());
             if (ownerId == null) {
-                logger.warning("Could not resolve bunker owner for teardown in world: " + world.getName());
+                logger.warning("Could not resolve bunker owner for teardown in world: " + world.getName()
+                        + "; its session holograms were not removed.");
                 return;
             }
         }
@@ -264,13 +269,13 @@ public class BunkerCreationManager {
 
             logger.info("reaching teardown for level " + level + " in world " + world.getName());
 
-            // Remove NPC clones and hologram clones created during the session
-            npcService.removeSessionNpcs(world.getName());
+            // Remove hologram clones created during the session
             hologramService.removeSessionHolograms(instance, world.getName());
         }
 
         logger.info("Teardown of runtime systems completed for " + world.getName());
     }
+
     private Set<String> getAppliedLevels(UUID ownerId) {
         Set<String> levels = new LinkedHashSet<>();
         levels.add("main");
