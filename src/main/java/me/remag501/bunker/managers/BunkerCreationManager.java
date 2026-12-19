@@ -124,12 +124,15 @@ public class BunkerCreationManager {
         bunkerConfig.getConfig().set(getPlayerBasePath(playerId) + ".world", worldName + ".slime");
         bunkerConfig.save();
 
-        // Add generators to bunker (needs to belong to player)
-        BunkerInstance bunkerInstance = bunkerConfigManager.getBunkerInstance("main");
-        World world = Bukkit.getWorld(worldName);
-        generatorService.createGenerator(player, world, bunkerInstance);
-
         return true;
+    }
+
+    /**
+     * Places the "main" level's generators, owned by the player, in their newly assigned bunker.
+     * Call once the world is loaded: a freshly assigned bunker world usually isn't.
+     */
+    public void placeStarterGenerators(Player player, World world) {
+        generatorService.createGenerator(player, world, bunkerConfigManager.getBunkerInstance("main"));
     }
 
     public String getWorldName(UUID playerId) {
