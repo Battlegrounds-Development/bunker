@@ -76,5 +76,5 @@ dependencies {
     // JitPack's multi-module build: this module is the full plugin jar; its runtime modules aren't needed.
     compileOnly("com.github.decentsoftware-eu.decentholograms:decentholograms:2.9.7") { transitive = false }
     compileOnly "com.github.Artillex-Studios:AxVaults:2.12.1"
-    compileOnly "me.clip:placeholderapi:2.12.2"
+    compileOnly "me.clip:placeholderapi:2.12.3"
 }
