@@ -21,6 +21,9 @@ updates:
       - dependency-name: io.papermc.paper:paper-api
       - dependency-name: org.junit:junit-bom
         update-types: [version-update:semver-major]
+      # WorldGuard 7.0.18+ is compiled for Java 25 (MC 26.x servers); 7.0.17 is the last Java 21 build.
+      - dependency-name: com.sk89q.worldguard:worldguard-bukkit
+        versions: [">= 7.0.18"]
     groups:
       gradle-minor-patch:
         update-types: [minor, patch]
