@@ -76,29 +76,36 @@ public class BunkerCreationManager {
         return bunkerConfigManager;
     }
 
-    public boolean upgradeBunker(Player player, String bunkerLevel) {
-        // Update bunker config to show upgrades
+    /** Whether {@code bunkerLevel} is an upgrade defined in config.yml. */
+    public boolean isKnownLevel(String bunkerLevel) {
+        return bunkerConfigManager.getBunkerInstance(bunkerLevel) != null;
+    }
+
+    /** Whether the player already owns {@code bunkerLevel}. */
+    public boolean hasUpgrade(UUID playerId, String bunkerLevel) {
+        return bunkerConfig.getConfig().getStringList(getPlayerBasePath(playerId) + ".upgrades").contains(bunkerLevel);
+    }
+
+    /**
+     * Records the upgrade for the player and builds it into their (loaded) bunker world.
+     * The caller must load the world first, e.g. with BunkerWorldLifecycleService#executeWhenWorldReady.
+     *
+     * @return false if the level isn't defined in config.yml or the player already owns it
+     */
+    public boolean upgradeBunker(Player player, String bunkerLevel, World world) {
+        if (!isKnownLevel(bunkerLevel)) {
+            return false;
+        }
+
         UUID playerId = player.getUniqueId();
         String upgradesPath = getPlayerBasePath(playerId) + ".upgrades";
         List<String> upgrades = bunkerConfig.getConfig().getStringList(upgradesPath);
-        if (!upgrades.contains(bunkerLevel)) {
-            upgrades.add(bunkerLevel);
-            bunkerConfig.getConfig().set(upgradesPath, upgrades);
-            bunkerConfig.save();
-        } else {
+        if (upgrades.contains(bunkerLevel)) {
             return false;
         }
-
-        // Get world and upgrade bunker
-        String worldName = getWorldName(playerId);
-        if (worldName == null || worldName.isBlank()) {
-            return false;
-        }
-
-        World world = Bukkit.getWorld(worldName);
-        if (world == null) {
-            return false;
-        }
+        upgrades.add(bunkerLevel);
+        bunkerConfig.getConfig().set(upgradesPath, upgrades);
+        bunkerConfig.save();
 
         return upgradeBunkerWorld(world, bunkerLevel, player);
     }
