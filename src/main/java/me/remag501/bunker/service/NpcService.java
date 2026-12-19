@@ -39,8 +39,10 @@ public class NpcService {
                 if (npcs == null || npcs.isEmpty()) return true;
 
                 for (BunkerInstance.NPCInfo info : npcs) {
-                    Location loc = info.location;
-                    if (loc == null) continue;
+                    if (info.location == null) continue;
+                    // Copy: info.location is the shared config template. Setting its world in place let
+                    // two bunkers bootstrapping close together spawn an NPC in the other's world.
+                    Location loc = info.location.clone();
                     loc.setWorld(world);
 
                     // 1. Request the chunk ASYNC first

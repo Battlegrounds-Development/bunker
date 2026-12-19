@@ -27,8 +27,9 @@ public class HologramService {
         for (BunkerInstance.HologramInfo info : holograms) {
             String templateName = info.name;
             String type = info.type;
-            Location targetLocation = info.location;
-            targetLocation.setWorld(world); // assign world
+            // Copy: info.location is the shared config template and must not carry a world
+            Location targetLocation = info.location.clone();
+            targetLocation.setWorld(world);
 
             Hologram template = DHAPI.getHologram(type);
             if (template == null) {
