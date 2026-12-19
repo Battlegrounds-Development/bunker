@@ -1,0 +1,80 @@
+// Java 21, Paper 1.21.8 API, JUnit 5, JaCoCo, Checkstyle (config/checkstyle wins),
+// plugin.yml version expansion + validation: see build-logic docs/gradle-conventions.md
+plugins {
+    id "me.remag501.bgs.paper-plugin" version "2.1.0"
+}
+
+group = "me.remag501"
+
+base {
+    archivesName = "BGSBunker"
+}
+
+repositories {
+    maven {
+        name = "InfernalSuite"
+        url = uri("https://repo.infernalsuite.com/repository/maven-releases/")
+        content { includeGroup "com.infernalsuite.asp" }
+    }
+    maven {
+        name = "EngineHub"
+        url = uri("https://maven.enginehub.org/repo/")
+        content {
+            includeGroupByRegex "com\\.sk89q(\\..*)?"
+            includeGroupByRegex "org\\.enginehub(\\..*)?"
+        }
+    }
+    maven {
+        name = "Citizens"
+        url = uri("https://maven.citizensnpcs.co/repo")
+        content { includeGroup "net.citizensnpcs" }
+    }
+    maven {
+        name = "PlaceholderAPI"
+        url = uri("https://repo.extendedclip.com/releases/")
+        content { includeGroup "me.clip" }
+    }
+    // AxVaults isn't in Artillex's own repo (404); JitPack builds it from the GitHub tag.
+    maven {
+        name = "JitPack"
+        url = uri("https://jitpack.io")
+        content {
+            includeGroup "com.github.Artillex-Studios"
+            includeGroup "com.github.decentsoftware-eu.decentholograms"
+        }
+    }
+}
+
+// NextGens is a premium plugin with no public Maven repository. A compile-only stub of the
+// few API types bunker uses lives in stubs/nextgens; it's never packaged into the jar.
+sourceSets {
+    nextgensStub {
+        java.srcDir "stubs/nextgens/src/main/java"
+    }
+}
+
+configurations {
+    // The stub compiles against the same server APIs (Paper) as the plugin.
+    nextgensStubCompileOnly.extendsFrom(configurations.compileOnly)
+}
+
+// Stub classes are visible to the compiler only: not in compileOnly (that would make the stub
+// depend on itself), not on any runtime classpath, and not in the jar.
+sourceSets.main.compileClasspath += sourceSets.nextgensStub.output
+
+dependencies {
+    // Provided at runtime by the BGSCore plugin (plugin.yml depend: BGSCore).
+    compileOnly "me.remag501:core-api:1.0.0"
+
+    // Server plugins (plugin.yml depend/softdepend), provided at runtime.
+    compileOnly "com.infernalsuite.asp:api:4.1.0"
+    compileOnly "com.infernalsuite.asp:loaders:4.1.0"
+    compileOnly "com.fastasyncworldedit:FastAsyncWorldEdit-Bukkit:2.12.3"
+    // 7.1.0-SNAPSHOT now targets a newer JVM than 21; 7.0.14 is the current 1.21.x release.
+    compileOnly "com.sk89q.worldguard:worldguard-bukkit:7.0.14"
+    compileOnly "net.citizensnpcs:citizensapi:2.0.39-SNAPSHOT"
+    // JitPack's multi-module build: this module is the full plugin jar; its runtime modules aren't needed.
+    compileOnly("com.github.decentsoftware-eu.decentholograms:decentholograms:2.9.7") { transitive = false }
+    compileOnly "com.github.Artillex-Studios:AxVaults:2.12.1"
+    compileOnly "me.clip:placeholderapi:2.12.2"
+}
