@@ -28,6 +28,8 @@ public class BunkerPlugin extends JavaPlugin {
 
     public static final UUID SYSTEM_ID = UUID.nameUUIDFromBytes("BUNKER_TASK".getBytes());
 
+    private NpcService npcService;
+
     @Override
     public void onEnable() {
 
@@ -44,7 +46,7 @@ public class BunkerPlugin extends JavaPlugin {
         // Create services
         HologramService hologramService = new HologramService(getLogger());
         GeneratorService generatorService = new GeneratorService(taskService, getLogger());
-        NpcService npcService = new NpcService(taskService, getLogger());
+        npcService = new NpcService(taskService, getLogger());
         SchematicService schematicService = new SchematicService(taskService, getLogger());
         WorldGuardService worldGuardService = new WorldGuardService(getLogger());
         BunkerWorldLifecycleService worldLifecycleService = new BunkerWorldLifecycleService(this, taskService, bunkerConfigManager);
@@ -76,6 +78,11 @@ public class BunkerPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        // Worlds still loaded at shutdown never fire WorldUnloadEvent, so their NPC clones would
+        // otherwise be saved by Citizens (which disables after us, since we depend on it).
+        if (npcService != null) {
+            npcService.removeAllSessionNpcs();
+        }
         BGSApi.events().unregisterListener(SYSTEM_ID, BunkerWorldLifecycleListener.NAMESPACE);
     }
 

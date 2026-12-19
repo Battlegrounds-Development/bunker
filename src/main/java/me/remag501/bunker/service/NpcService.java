@@ -93,6 +93,17 @@ public class NpcService {
         logger.info("Tore down " + list.size() + " NPCs for world " + worldName);
     }
 
+    /**
+     * Remove every tracked NPC clone in every world. Call on disable: the clones are normal Citizens
+     * NPCs, so any left registered when Citizens saves are written to its saves.yml and come back
+     * (as orphans nothing tracks) after a restart.
+     */
+    public void removeAllSessionNpcs() {
+        for (String worldName : List.copyOf(spawnedNpcs.keySet())) {
+            removeSessionNpcs(worldName);
+        }
+    }
+
 
 
 }
