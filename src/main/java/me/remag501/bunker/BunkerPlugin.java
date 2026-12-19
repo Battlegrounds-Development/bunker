@@ -24,7 +24,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.UUID;
 
-public final class BunkerPlugin extends JavaPlugin {
+public class BunkerPlugin extends JavaPlugin {
 
     public static final UUID SYSTEM_ID = UUID.nameUUIDFromBytes("BUNKER_TASK".getBytes());
 
