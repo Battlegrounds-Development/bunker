@@ -55,7 +55,7 @@ public class BunkerPlugin extends JavaPlugin {
         AdminManager adminManager = new AdminManager(this, bunkerCreationManager, hologramService, generatorService, worldLifecycleService);
 
         // Register listeners
-        new OpenContainer(eventService);
+        new OpenContainer(eventService, taskService);
         new GeneratorBreakListener(eventService);
         new BunkerWorldLifecycleListener(eventService, worldLifecycleService);
         new BunkerWorldBootstrapListener(eventService, worldLifecycleService, bunkerCreationManager);

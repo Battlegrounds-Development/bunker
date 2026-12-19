@@ -2,7 +2,10 @@ package me.remag501.bunker.listeners;
 
 import com.artillexstudios.axvaults.guis.VaultSelector;
 import com.artillexstudios.axvaults.vaults.VaultManager;
+import com.artillexstudios.axvaults.vaults.VaultPlayer;
 import me.remag501.core.api.event.EventService;
+import me.remag501.core.api.task.TaskService;
+import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
@@ -26,7 +29,7 @@ public class OpenContainer {
             Material.HOPPER, Material.DROPPER
     );
 
-    public OpenContainer(EventService eventService) {
+    public OpenContainer(EventService eventService, TaskService taskService) {
         eventService.subscribe(PlayerInteractEvent.class)
                 .filter(event -> event.getAction() == Action.RIGHT_CLICK_BLOCK)
                 .filter(event -> event.getClickedBlock() != null)
@@ -39,8 +42,15 @@ public class OpenContainer {
                         event.setCancelled(true);
                         Player player = event.getPlayer();
 
+                        // If the player's vaults aren't loaded yet, AxVaults completes this future on its
+                        // own database thread. Opening an inventory there is unsafe, so hop back to the
+                        // main thread first. Cached vaults complete immediately on the main thread.
                         VaultManager.getPlayer(player).thenAccept(vaultPlayer -> {
-                            new VaultSelector(player, vaultPlayer).open();
+                            if (Bukkit.isPrimaryThread()) {
+                                openVaultSelector(player, vaultPlayer);
+                            } else {
+                                taskService.delay(1, () -> openVaultSelector(player, vaultPlayer));
+                            }
                         });
                         return;
                     }
@@ -50,6 +60,12 @@ public class OpenContainer {
                         event.getPlayer().sendMessage("§c§l(!) §cYou can't use that in a bunker world.");
                     }
                 });
+    }
+
+    private static void openVaultSelector(Player player, VaultPlayer vaultPlayer) {
+        if (player.isOnline()) {
+            new VaultSelector(player, vaultPlayer).open();
+        }
     }
 
 }
