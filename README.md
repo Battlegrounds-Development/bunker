@@ -50,7 +50,6 @@ Gives every player on the Battlegrounds server a private bunker: a pre-generated
 | `/bunkeradmin tp <player\|world> <name>` | `bunker.admin` | Teleports you to a player's bunker or to a bunker world. |
 | `/bunkeradmin reload` | `bunker.admin` | Reloads `config.yml` and `bunkers.yml`. |
 | `/bunkeradmin migrate <amount>` | `bunker.admin` | Not implemented yet. |
-| | `bunker.upgrade` (default: everyone) | Reserved for player upgrades. |
 | | `bunker.breakgen` (default: op) | Allows breaking NextGens generators; without it, breaking is cancelled. |
 
 Both commands are also available under `/bgs` through BGSCore.

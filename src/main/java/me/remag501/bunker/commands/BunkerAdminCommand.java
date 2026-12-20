@@ -21,6 +21,12 @@ import java.util.Locale;
 
 public class BunkerAdminCommand implements CommandExecutor, TabCompleter {
 
+    /**
+     * Checked here, not only in plugin.yml: /bgs bunkeradmin (BGSCore) calls this executor and tab
+     * completer directly, bypassing the /bunkeradmin command's own permission.
+     */
+    public static final String PERMISSION = "bunker.admin";
+
     private final BunkerConfigManager bunkerConfigManager;
     private final BunkerCreationManager bunkerCreationManager;
     private final AdminManager adminManager;
@@ -44,13 +50,13 @@ public class BunkerAdminCommand implements CommandExecutor, TabCompleter {
 //        Player player = (Player) sender;
 //        String playerName = player.getName();
 
-        if (!sender.hasPermission("bunker.admin")) {
+        if (!sender.hasPermission(PERMISSION)) {
             sender.sendMessage(ChatColor.RED + "You don't have permission to use this command.");
             return true;
         }
 
         if (args.length == 0) {
-            sender.sendMessage(ChatColor.RED + "Usage: /bunkeradmin <add|preview|migrate|upgrade|tp>");
+            sender.sendMessage(ChatColor.RED + "Usage: /bunkeradmin <add|preview|upgrade|playerupgrade|tp|reload|migrate>");
             return true;
         }
 
@@ -144,7 +150,7 @@ public class BunkerAdminCommand implements CommandExecutor, TabCompleter {
 
             case "playerupgrade":
                 if (args.length < 3) {
-                    sender.sendMessage(ChatColor.RED + "Usage: /bunker playerupgrade <player> <level>");
+                    sender.sendMessage(ChatColor.RED + "Usage: /bunkeradmin playerupgrade <player> <level>");
                     return true;
                 }
 
@@ -180,13 +186,17 @@ public class BunkerAdminCommand implements CommandExecutor, TabCompleter {
                 return true;
 
             default:
-                sender.sendMessage(ChatColor.RED + "Unknown subcommand. Use add, preview, migrate, upgrade, or tp.");
+                sender.sendMessage(ChatColor.RED + "Unknown subcommand. Use add, preview, upgrade, playerupgrade, tp, reload or migrate.");
                 return true;
         }
     }
 
     @Override
     public List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command, @NotNull String alias, @NotNull String[] args) {
+        if (!sender.hasPermission(PERMISSION)) {
+            return Collections.emptyList(); // don't list subcommands, players or bunker worlds
+        }
+
         if (args.length == 1) {
             return filterPrefix(args[0], List.of("add", "preview", "migrate", "upgrade", "playerupgrade", "tp", "teleport", "reload"));
         }

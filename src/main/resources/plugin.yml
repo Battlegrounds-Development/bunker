@@ -9,12 +9,12 @@ description: "Custom plugin for battlegrounds that allows creation and managemen
 commands:
   bunker:
     description: Access bunker features.
-    usage: /bunker [upgrade]
+    usage: /bunker [home]
     aliases: [b]
     permission: bunker.use
   bunkeradmin:
     description: Administrative management for bunkers.
-    usage: /bunkeradmin <add|preview|migrate|upgrade|tp>
+    usage: /bunkeradmin <add|preview|upgrade|playerupgrade|tp|reload|migrate>
     aliases: [ba]
     permission: bunker.admin
 
@@ -22,11 +22,6 @@ permissions:
   # This is the "parent" permission for players
   bunker.use:
     description: Basic access to the bunker command.
-    default: true
-
-  # This is the subcommand permission
-  bunker.upgrade:
-    description: Ability to use the upgrade subcommand.
     default: true
 
   # Admin permission
