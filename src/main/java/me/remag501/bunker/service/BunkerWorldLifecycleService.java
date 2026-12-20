@@ -24,6 +24,8 @@ import java.util.function.Consumer;
 public class BunkerWorldLifecycleService {
 
     public static final String LOAD_WAIT_NAMESPACE = "world-load-wait";
+    /** How long to wait for a slime world to appear after loading it: 10 s. */
+    private static final int LOAD_TIMEOUT_TICKS = 10 * 20;
 
     private final Plugin plugin;
     private final TaskService taskService;
@@ -60,14 +62,15 @@ public class BunkerWorldLifecycleService {
         }
 
         String namespace = LOAD_WAIT_NAMESPACE + "-" + worldName + "-" + UUID.randomUUID();
-        taskService.subscribe(BunkerPlugin.SYSTEM_ID, namespace, 1, 5, (attempt) -> {
+        // TaskService passes the elapsed tick count (0, 5, 10, ...), not the run number.
+        taskService.subscribe(BunkerPlugin.SYSTEM_ID, namespace, 1, 5, (elapsed) -> {
             World loadedWorld = Bukkit.getWorld(worldName);
             if (loadedWorld != null) {
                 onLoaded.accept(loadedWorld);
                 return true;
             }
 
-            if (attempt >= 40) {
+            if (elapsed >= LOAD_TIMEOUT_TICKS) {
                 onFailure.run();
                 return true;
             }

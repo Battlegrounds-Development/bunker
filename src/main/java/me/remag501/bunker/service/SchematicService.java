@@ -36,6 +36,15 @@ public class SchematicService {
     }
 
     public void addSchematic(BunkerInstance bunkerInstance, String worldName) {
+        addSchematic(bunkerInstance, worldName, () -> { });
+    }
+
+    /**
+     * Pastes the level's schematics once the world is loaded.
+     *
+     * @param onDone runs after the paste, or when the world never loaded
+     */
+    public void addSchematic(BunkerInstance bunkerInstance, String worldName, Runnable onDone) {
         AtomicInteger attempts = new AtomicInteger();
 
         taskService.subscribe(BunkerPlugin.SYSTEM_ID, "schematic-" + worldName, 0, 20, false, (ticks) -> {
@@ -47,10 +56,12 @@ public class SchematicService {
                         paste(world, wrapper);
                     }
                     logger.info("Pasted all schematics for bunker world: " + worldName);
+                    onDone.run();
                 });
                 return true;
             } else if (attempts.incrementAndGet() >= 100) {
                 logger.warning("World " + worldName + " failed to load. Paste aborted.");
+                onDone.run();
                 return true;
             }
             return false;

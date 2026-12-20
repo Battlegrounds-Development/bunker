@@ -5,6 +5,7 @@ import com.infernalsuite.asp.loaders.file.FileLoader;
 import me.remag501.core.api.task.TaskService;
 import me.remag501.bunker.BunkerPlugin;
 import me.remag501.bunker.core.BunkerInstance;
+import me.remag501.bunker.core.BunkerInventory;
 import me.remag501.bunker.service.*;
 import org.bukkit.*;
 import org.bukkit.command.CommandSender;
@@ -14,10 +15,14 @@ import org.bukkit.plugin.Plugin;
 import java.io.File;
 import java.io.IOException;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.logging.Logger;
 
 public class BunkerCreationManager {
@@ -33,6 +38,13 @@ public class BunkerCreationManager {
     private final WorldGuardService worldGuardService;
     private final AdvancedSlimePaperAPI api;
 
+    /** How long to wait for a cloned world to appear: 30 s. TaskService passes elapsed ticks. */
+    private static final int WORLD_INIT_TIMEOUT_TICKS = 30 * 20;
+    /** Delay between creating the worlds of one /bunkeradmin add batch: 3 s. */
+    private static final int BATCH_INTERVAL_TICKS = 60;
+    /** Delay after a new world's content is set up before it is unloaded again: 2 s. */
+    private static final int UNLOAD_AFTER_SETUP_TICKS = 40;
+
     private final Set<UUID> runningTasks = new HashSet<>();
 
     public BunkerCreationManager(TaskService taskService, Logger logger, ConfigManager bunkerConfig, BunkerConfigManager bunkerConfigManager, GeneratorService generatorService,
@@ -47,6 +59,7 @@ public class BunkerCreationManager {
         this.schematicService = schematicService;
         this.worldGuardService = worldGuardService;
         this.api = AdvancedSlimePaperAPI.instance();
+        refreshBunkerCount();
     }
 
     // ---------------- Bunker Assignment & Config Access ----------------
@@ -57,6 +70,7 @@ public class BunkerCreationManager {
 
     public void reloadBunkerConfig() {
         bunkerConfig.reload(); // reloads from disk
+        refreshBunkerCount();
     }
 
     public int getAssignedBunkers() {
@@ -67,9 +81,49 @@ public class BunkerCreationManager {
         return bunkerConfig.getConfig().getInt("totalBunkers");
     }
 
-    public void setTotalBunkers(int total) {
-        bunkerConfig.getConfig().set("totalBunkers", total);
-        bunkerConfig.save();
+    /**
+     * Recounts bunkers from the worlds that exist on disk and records the result as
+     * {@code totalBunkers}/{@code assignedBunkers} in bunkers.yml. Logs players whose bunker world
+     * doesn't exist.
+     */
+    public BunkerInventory.Summary refreshBunkerCount() {
+        BunkerInventory.Summary summary = BunkerInventory.summarize(existingBunkerIndices(), getAssignments());
+        int storedTotal = getTotalBunkers();
+        int storedAssigned = getAssignedBunkers();
+        if (storedTotal != summary.total() || storedAssigned != summary.assigned()) {
+            logger.warning("bunkers.yml said totalBunkers=" + storedTotal + ", assignedBunkers=" + storedAssigned
+                    + " but " + summary.total() + " bunker worlds exist (" + summary.assigned() + " owned). Corrected.");
+            bunkerConfig.getConfig().set("totalBunkers", summary.total());
+            bunkerConfig.getConfig().set("assignedBunkers", summary.assigned());
+            bunkerConfig.save();
+        }
+        if (!summary.missingWorlds().isEmpty()) {
+            logger.severe(summary.missingWorlds().size() + " player(s) own a bunker world that doesn't exist: "
+                    + summary.missingWorlds() + ". /bunkeradmin add creates the lowest missing bunker_<n> first, "
+                    + "which restores their world (empty, without upgrades).");
+        }
+        return summary;
+    }
+
+    /** Indices of the bunker_<n>.slime files in slime_worlds/. */
+    private Set<Integer> existingBunkerIndices() {
+        String[] files = new File(getDataFolder(), "slime_worlds").list();
+        return files == null ? new HashSet<>() : BunkerInventory.indicesOf(List.of(files));
+    }
+
+    /** bunkers.yml player key → stored world name. */
+    private Map<String, String> getAssignments() {
+        Map<String, String> assignments = new LinkedHashMap<>();
+        for (String key : bunkerConfig.getConfig().getKeys(false)) {
+            if (key.equalsIgnoreCase("totalBunkers") || key.equalsIgnoreCase("assignedBunkers")) {
+                continue;
+            }
+            String world = bunkerConfig.getConfig().getString(key + ".world");
+            if (world != null && !world.isBlank()) {
+                assignments.put(key, world);
+            }
+        }
+        return assignments;
     }
 
     public BunkerConfigManager getConfigManger() {
@@ -111,16 +165,19 @@ public class BunkerCreationManager {
             return false;
         }
 
-        int assigned = getAssignedBunkers();
-        int total = getTotalBunkers();
-        if (assigned >= total) {
+        // Only hand out a bunker world that exists on disk and that nobody owns.
+        Map<String, String> assignments = getAssignments();
+        Set<Integer> existing = existingBunkerIndices();
+        OptionalInt free = BunkerInventory.nextToAssign(existing, assignments.values());
+        if (free.isEmpty()) {
             return false;
         }
 
-        String worldName = "bunker_" + assigned;
+        String worldName = "bunker_" + free.getAsInt();
 
         // Update the config
-        bunkerConfig.getConfig().set("assignedBunkers", assigned + 1);
+        bunkerConfig.getConfig().set("totalBunkers", existing.size());
+        bunkerConfig.getConfig().set("assignedBunkers", BunkerInventory.summarize(existing, assignments).assigned() + 1);
         bunkerConfig.getConfig().set(getPlayerBasePath(playerId) + ".world", worldName + ".slime");
         bunkerConfig.save();
 
@@ -296,10 +353,16 @@ public class BunkerCreationManager {
 
     // ---------------- Bunker World Creation ----------------
 
+    /**
+     * Starts creating {@code count} new bunker worlds, one every 3 seconds. A world counts once its
+     * file is saved; the count is then recomputed from the files on disk.
+     *
+     * @return true if the batch was started
+     */
     public boolean addBunkers(int count, CommandSender sender) {
         if (!(sender instanceof Player)) {
             sender.sendMessage("Only players can run this command.");
-            return true;
+            return false;
         }
 
         Player player = (Player) sender;
@@ -307,34 +370,52 @@ public class BunkerCreationManager {
 
         if (runningTasks.contains(playerId)) {
             player.sendMessage(ChatColor.RED + "A bunker creation task is already running.");
-            return true;
+            return false;
         }
 
         runningTasks.add(playerId);
-        int oldTotal = getTotalBunkers();
-        setTotalBunkers(oldTotal + count);
 
-        // Using your TaskService
-        // UUID: playerId (so it's owned by them)
-        // Category: "bunker-batch" (keeps it specific)
-        // Delay: 0, Interval: 60 (3 seconds)
-        taskService.subscribe(playerId, "bunker-batch", 0, 60, (iteration) -> {
-            // 'iteration' is the 'elapsed' count from your TaskManager
+        int[] started = {0};
+        int[] saved = {0};
+        boolean[] failed = {false};
+        Set<Integer> inProgress = new HashSet<>();
 
-            // 1. Check if we are finished
-            if (iteration >= count) {
-                sender.sendMessage(ChatColor.GREEN + "Successfully created " + count + " bunkers.");
-                bunkerConfig.reload();
+        // 'elapsed' is TaskService's tick count; the logic runs every BATCH_INTERVAL_TICKS.
+        taskService.subscribe(playerId, "bunker-batch", 0, BATCH_INTERVAL_TICKS, (elapsed) -> {
+            if (failed[0]) {
+                sender.sendMessage(ChatColor.RED + "Bunker creation failed (see console). Created "
+                        + saved[0] + "/" + count + " bunkers; stopping.");
+                runningTasks.remove(playerId);
+                return true;
+            }
+
+            if (started[0] >= count) {
+                if (!inProgress.isEmpty()) {
+                    return false; // wait for the last world to be saved
+                }
+                sender.sendMessage(ChatColor.GREEN + "Successfully created " + saved[0] + " bunkers. "
+                        + refreshBunkerCount().total() + " bunkers exist.");
                 runningTasks.remove(playerId);
                 return true; // Terminate the task
             }
 
-            // 2. Determine the specific world number
-            String worldName = "bunker_" + (oldTotal + iteration);
+            Set<Integer> taken = new HashSet<>(existingBunkerIndices());
+            taken.addAll(inProgress);
+            int index = BunkerInventory.nextToCreate(taken);
+            String worldName = "bunker_" + index;
 
-            // 3. Trigger creation
-            player.sendMessage(ChatColor.GRAY + "Generating " + worldName + "... (" + (iteration + 1) + "/" + count + ")");
-            createBunkerWorld(worldName);
+            started[0]++;
+            inProgress.add(index);
+            player.sendMessage(ChatColor.GRAY + "Generating " + worldName + "... (" + started[0] + "/" + count + ")");
+            createBunkerWorld(worldName, ok -> {
+                inProgress.remove(index);
+                if (ok) {
+                    saved[0]++;
+                    refreshBunkerCount();
+                } else {
+                    failed[0] = true;
+                }
+            });
 
             return false; // Continue to next interval
         });
@@ -342,7 +423,25 @@ public class BunkerCreationManager {
         return true;
     }
 
-    public void createBunkerWorld(String worldName) {
+    /**
+     * Clones the template into a new slime world (the preview, which is never saved).
+     *
+     * @return false if the world could not be created
+     */
+    public boolean createBunkerWorld(String worldName) {
+        boolean[] ok = {true};
+        createBunkerWorld(worldName, result -> ok[0] = result);
+        return ok[0];
+    }
+
+    /**
+     * Clones the template into a new slime world, saves it, and sets up its content. A bunker world
+     * (not the preview) is unloaded again once its content is in place.
+     *
+     * @param onSaved called with true once the world's file is saved (immediately for the preview),
+     *                or false if it couldn't be created or saved. Runs on the server thread.
+     */
+    public void createBunkerWorld(String worldName, Consumer<Boolean> onSaved) {
         logger.info("Initializing creation for: " + worldName);
         BunkerInstance bunkerInstance = bunkerConfigManager.getBunkerInstance("main");
         String templateWorldName = bunkerConfigManager.getTemplateWorldName();
@@ -350,28 +449,36 @@ public class BunkerCreationManager {
 
         if (templateWorldName == null || templateWorldName.isBlank()) {
             logger.severe("Config key 'templateWorldName' is missing or empty. Cannot clone bunker world: " + worldName);
+            onSaved.accept(false);
             return;
         }
 
-        if (!tryCreateAspWorld(worldName, templateWorldName)) {
+        if (!tryCreateAspWorld(worldName, templateWorldName, onSaved)) {
             logger.severe("ASP bunker world creation failed for '" + worldName + "'. No legacy backend fallback remains.");
+            onSaved.accept(false);
             return;
         }
+
+        boolean isPreview = worldName.equalsIgnoreCase("bunker_preview");
 
         // 2. Wait for the world to be loaded using TaskService
         // Owner: null (System task), Category: unique per world
         // Delay: 5 ticks, Interval: 10 ticks (0.5s)
-        taskService.subscribe(BunkerPlugin.SYSTEM_ID, "world-init-" + worldName, 5, 10, (iterations) -> {
+        taskService.subscribe(BunkerPlugin.SYSTEM_ID, "world-init-" + worldName, 5, 10, (elapsed) -> {
             World world = Bukkit.getWorld(worldName);
 
             if (world != null) {
-                setupWorldContent(world, bunkerInstance);
-//                Bukkit.unloadWorld(world, true); // Unload using bukkit because ASP listens to events and will handle cleanup
+                setupWorldContent(world, bunkerInstance, () -> {
+                    if (!isPreview) {
+                        // Nobody is in a new bunker yet: don't keep it loaded (and in memory) until restart.
+                        taskService.delay(UNLOAD_AFTER_SETUP_TICKS, () -> unloadIfEmpty(worldName));
+                    }
+                });
                 return true; // Stop the task
             }
 
-            // Optional: Timeout after 30 seconds (60 iterations at 10 ticks each)
-            if (iterations >= 60) {
+            // 'elapsed' counts ticks, not runs
+            if (elapsed >= WORLD_INIT_TIMEOUT_TICKS) {
                 logger.severe("Timed out waiting for world: " + worldName);
                 return true;
             }
@@ -381,7 +488,17 @@ public class BunkerCreationManager {
         });
     }
 
-    private boolean tryCreateAspWorld(String worldName, String templateWorldName) {
+    private void unloadIfEmpty(String worldName) {
+        World world = Bukkit.getWorld(worldName);
+        if (world == null || !world.getPlayers().isEmpty()) {
+            return;
+        }
+        if (Bukkit.unloadWorld(world, true)) {
+            logger.info("Unloaded newly created bunker world " + worldName);
+        }
+    }
+
+    private boolean tryCreateAspWorld(String worldName, String templateWorldName, Consumer<Boolean> onSaved) {
         try {
             var templateWorld = api.getLoadedWorld(templateWorldName);
 
@@ -404,12 +521,21 @@ public class BunkerCreationManager {
                 return false;
             }
 
-            if (!isPreview) {
+            if (isPreview) {
+                onSaved.accept(true);
+            } else {
                 taskService.delay(1, () -> {
                     try {
                         api.saveWorld(clonedWorld);
+                        onSaved.accept(true);
                     } catch (IOException e) {
-                        throw new RuntimeException(e);
+                        // Without a file the world doesn't exist after a restart, so it must not count.
+                        logger.severe("Could not save new bunker world '" + worldName + "': " + e.getMessage());
+                        World loaded = Bukkit.getWorld(worldName);
+                        if (loaded != null) {
+                            Bukkit.unloadWorld(loaded, false);
+                        }
+                        onSaved.accept(false);
                     }
                 });
             }
@@ -427,7 +553,7 @@ public class BunkerCreationManager {
         return plugin.getDataFolder();
     }
 
-    public void setupWorldContent(World world, BunkerInstance bunkerInstance) {
+    public void setupWorldContent(World world, BunkerInstance bunkerInstance, Runnable onDone) {
         String worldName = world.getName();
 
         Location spawn = world.getSpawnLocation();
@@ -442,8 +568,6 @@ public class BunkerCreationManager {
             // 1. Apply settings first
             applyWorldSettings(world);
 
-            schematicService.addSchematic(bunkerInstance, worldName);
-
             // 2. WorldGuard Phase
             worldGuardService.setupBunkerFlags(world);
 
@@ -451,10 +575,12 @@ public class BunkerCreationManager {
 //            npcService.addNPC(worldName, bunkerInstance);
 //            hologramService.addHologram(bunkerInstance, world);
 
-            // 4. Cleanup: Unforce the chunk so we don't leak memory with 100 worlds
-            world.setChunkForceLoaded(chunkX, chunkZ, false);
-
-            logger.info("Successfully initialized all systems for " + worldName);
+            // 4. Paste the schematic, then unforce the chunk so we don't leak memory with 100 worlds
+            schematicService.addSchematic(bunkerInstance, worldName, () -> {
+                world.setChunkForceLoaded(chunkX, chunkZ, false);
+                logger.info("Successfully initialized all systems for " + worldName);
+                onDone.run();
+            });
         }));
     }
 
