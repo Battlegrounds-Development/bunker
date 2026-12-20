@@ -38,11 +38,12 @@ public class BunkerCreationManager {
     private final WorldGuardService worldGuardService;
     private final AdvancedSlimePaperAPI api;
 
-    /** Delay between creating the worlds of one /bunkeradmin add batch: 3 s. */
-    private static final int BATCH_INTERVAL_TICKS = 60;
-
     /** How long to wait for a cloned world to appear: 30 s. TaskService passes elapsed ticks. */
     private static final int WORLD_INIT_TIMEOUT_TICKS = 30 * 20;
+    /** Delay between creating the worlds of one /bunkeradmin add batch: 3 s. */
+    private static final int BATCH_INTERVAL_TICKS = 60;
+    /** Delay after a new world's content is set up before it is unloaded again: 2 s. */
+    private static final int UNLOAD_AFTER_SETUP_TICKS = 40;
 
     private final Set<UUID> runningTasks = new HashSet<>();
 
@@ -434,7 +435,8 @@ public class BunkerCreationManager {
     }
 
     /**
-     * Clones the template into a new slime world, saves it, and sets up its content.
+     * Clones the template into a new slime world, saves it, and sets up its content. A bunker world
+     * (not the preview) is unloaded again once its content is in place.
      *
      * @param onSaved called with true once the world's file is saved (immediately for the preview),
      *                or false if it couldn't be created or saved. Runs on the server thread.
@@ -457,6 +459,8 @@ public class BunkerCreationManager {
             return;
         }
 
+        boolean isPreview = worldName.equalsIgnoreCase("bunker_preview");
+
         // 2. Wait for the world to be loaded using TaskService
         // Owner: null (System task), Category: unique per world
         // Delay: 5 ticks, Interval: 10 ticks (0.5s)
@@ -464,8 +468,12 @@ public class BunkerCreationManager {
             World world = Bukkit.getWorld(worldName);
 
             if (world != null) {
-                setupWorldContent(world, bunkerInstance);
-//                Bukkit.unloadWorld(world, true); // Unload using bukkit because ASP listens to events and will handle cleanup
+                setupWorldContent(world, bunkerInstance, () -> {
+                    if (!isPreview) {
+                        // Nobody is in a new bunker yet: don't keep it loaded (and in memory) until restart.
+                        taskService.delay(UNLOAD_AFTER_SETUP_TICKS, () -> unloadIfEmpty(worldName));
+                    }
+                });
                 return true; // Stop the task
             }
 
@@ -478,6 +486,16 @@ public class BunkerCreationManager {
             logger.warning("World " + worldName + " not yet visible. Retrying...");
             return false; // Keep checking
         });
+    }
+
+    private void unloadIfEmpty(String worldName) {
+        World world = Bukkit.getWorld(worldName);
+        if (world == null || !world.getPlayers().isEmpty()) {
+            return;
+        }
+        if (Bukkit.unloadWorld(world, true)) {
+            logger.info("Unloaded newly created bunker world " + worldName);
+        }
     }
 
     private boolean tryCreateAspWorld(String worldName, String templateWorldName, Consumer<Boolean> onSaved) {
@@ -535,7 +553,7 @@ public class BunkerCreationManager {
         return plugin.getDataFolder();
     }
 
-    public void setupWorldContent(World world, BunkerInstance bunkerInstance) {
+    public void setupWorldContent(World world, BunkerInstance bunkerInstance, Runnable onDone) {
         String worldName = world.getName();
 
         Location spawn = world.getSpawnLocation();
@@ -550,8 +568,6 @@ public class BunkerCreationManager {
             // 1. Apply settings first
             applyWorldSettings(world);
 
-            schematicService.addSchematic(bunkerInstance, worldName);
-
             // 2. WorldGuard Phase
             worldGuardService.setupBunkerFlags(world);
 
@@ -559,10 +575,12 @@ public class BunkerCreationManager {
 //            npcService.addNPC(worldName, bunkerInstance);
 //            hologramService.addHologram(bunkerInstance, world);
 
-            // 4. Cleanup: Unforce the chunk so we don't leak memory with 100 worlds
-            world.setChunkForceLoaded(chunkX, chunkZ, false);
-
-            logger.info("Successfully initialized all systems for " + worldName);
+            // 4. Paste the schematic, then unforce the chunk so we don't leak memory with 100 worlds
+            schematicService.addSchematic(bunkerInstance, worldName, () -> {
+                world.setChunkForceLoaded(chunkX, chunkZ, false);
+                logger.info("Successfully initialized all systems for " + worldName);
+                onDone.run();
+            });
         }));
     }
 
