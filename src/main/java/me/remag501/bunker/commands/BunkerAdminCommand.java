@@ -21,6 +21,12 @@ import java.util.Locale;
 
 public class BunkerAdminCommand implements CommandExecutor, TabCompleter {
 
+    /**
+     * Checked here, not only in plugin.yml: /bgs bunkeradmin (BGSCore) calls this executor and tab
+     * completer directly, bypassing the /bunkeradmin command's own permission.
+     */
+    public static final String PERMISSION = "bunker.admin";
+
     private final BunkerConfigManager bunkerConfigManager;
     private final BunkerCreationManager bunkerCreationManager;
     private final AdminManager adminManager;
@@ -44,7 +50,7 @@ public class BunkerAdminCommand implements CommandExecutor, TabCompleter {
 //        Player player = (Player) sender;
 //        String playerName = player.getName();
 
-        if (!sender.hasPermission("bunker.admin")) {
+        if (!sender.hasPermission(PERMISSION)) {
             sender.sendMessage(ChatColor.RED + "You don't have permission to use this command.");
             return true;
         }
@@ -187,6 +193,10 @@ public class BunkerAdminCommand implements CommandExecutor, TabCompleter {
 
     @Override
     public List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command, @NotNull String alias, @NotNull String[] args) {
+        if (!sender.hasPermission(PERMISSION)) {
+            return Collections.emptyList(); // don't list subcommands, players or bunker worlds
+        }
+
         if (args.length == 1) {
             return filterPrefix(args[0], List.of("add", "preview", "migrate", "upgrade", "playerupgrade", "tp", "teleport", "reload"));
         }
