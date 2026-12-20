@@ -22,6 +22,10 @@ public class BunkerWorldBootstrapListener {
         // Teardown bunker worlds on unload
         eventService.subscribe(WorldUnloadEvent.class)
                 .filter(event -> event.getWorld().getName().startsWith("bunker_"))
-                .handler(event -> creationManager.teardownRuntimeSystems(event.getWorld()));
+                .handler(event -> {
+                    creationManager.teardownRuntimeSystems(event.getWorld());
+                    // Any unload (idle check, preview reset, another plugin) means the next load must bootstrap again.
+                    lifecycleService.markUnloaded(event.getWorld().getName());
+                });
     }
 }

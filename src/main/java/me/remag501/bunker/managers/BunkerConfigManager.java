@@ -9,8 +9,10 @@ import org.bukkit.configuration.file.FileConfiguration;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 public class BunkerConfigManager {
@@ -177,6 +179,30 @@ public class BunkerConfigManager {
 
     public BunkerInstance getBunkerInstance(String name) {
         return bunkerInstances.get(name);
+    }
+
+    /** Ids of every template NPC referenced by any bunker level. */
+    public Set<Integer> getTemplateNpcIds() {
+        Set<Integer> ids = new HashSet<>();
+        for (BunkerInstance instance : bunkerInstances.values()) {
+            for (BunkerInstance.NPCInfo info : instance.getNpcs()) {
+                ids.add(info.id);
+            }
+        }
+        return ids;
+    }
+
+    /** Names of every template hologram referenced by any bunker level. */
+    public Set<String> getTemplateHologramNames() {
+        Set<String> names = new HashSet<>();
+        for (BunkerInstance instance : bunkerInstances.values()) {
+            for (BunkerInstance.HologramInfo info : instance.getHolograms()) {
+                if (info.type != null) {
+                    names.add(info.type);
+                }
+            }
+        }
+        return names;
     }
 
     public Location getSpawnLocation() {

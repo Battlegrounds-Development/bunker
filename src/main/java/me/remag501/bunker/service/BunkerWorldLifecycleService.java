@@ -100,6 +100,14 @@ public class BunkerWorldLifecycleService {
         }
     }
 
+    /**
+     * Forgets that a world was bootstrapped. Called for every bunker world unload (whatever unloaded
+     * it), so the next load bootstraps it again.
+     */
+    public void markUnloaded(String worldName) {
+        runtimeBootstrappedWorlds.remove(worldName.toLowerCase());
+    }
+
     public void scheduleUnloadCheck(String worldName) {
         Bukkit.getLogger().info("Scheduling unload check for world: " + worldName);
         if (!shouldManageWorld(worldName)) {
