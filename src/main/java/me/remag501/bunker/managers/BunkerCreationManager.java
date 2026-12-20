@@ -41,6 +41,9 @@ public class BunkerCreationManager {
     /** Delay between creating the worlds of one /bunkeradmin add batch: 3 s. */
     private static final int BATCH_INTERVAL_TICKS = 60;
 
+    /** How long to wait for a cloned world to appear: 30 s. TaskService passes elapsed ticks. */
+    private static final int WORLD_INIT_TIMEOUT_TICKS = 30 * 20;
+
     private final Set<UUID> runningTasks = new HashSet<>();
 
     public BunkerCreationManager(TaskService taskService, Logger logger, ConfigManager bunkerConfig, BunkerConfigManager bunkerConfigManager, GeneratorService generatorService,
@@ -466,8 +469,8 @@ public class BunkerCreationManager {
                 return true; // Stop the task
             }
 
-            // Optional: Timeout after 30 seconds (60 iterations at 10 ticks each)
-            if (elapsed >= 60) {
+            // 'elapsed' counts ticks, not runs
+            if (elapsed >= WORLD_INIT_TIMEOUT_TICKS) {
                 logger.severe("Timed out waiting for world: " + worldName);
                 return true;
             }
