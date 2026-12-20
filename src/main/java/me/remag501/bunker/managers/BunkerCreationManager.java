@@ -215,62 +215,44 @@ public class BunkerCreationManager {
 
         worldGuardService.setupBunkerFlags(world);
 
+        // Only clones spawned (and tracked) this session may exist in a bunker. Remove leftovers first:
+        // clones saved by older versions or a crash, which Citizens respawns when the world loads.
+        npcService.removeOrphans(world.getName());
+        hologramService.removeOrphans(world.getName());
+
+        List<BunkerInstance> instances = new java.util.ArrayList<>();
         for (String level : levels) {
             BunkerInstance instance = bunkerConfigManager.getBunkerInstance(level);
             if (instance == null) {
                 logger.warning("Skipping runtime bootstrap level '" + level + "' for " + world.getName() + " (missing in config). ");
                 continue;
             }
+            instances.add(instance);
 
             npcService.addNpc(world.getName(), instance);
             hologramService.addHologram(instance, world);
                 // generatorService.rehydrateGenerators(world, ownerId, instance);
                 // NOTE: generator rehydration is disabled until generator issues are diagnosed
         }
+
+        // Upgrades remove some holograms of earlier levels (remove-holograms); apply that again on
+        // every load, not only when the upgrade is granted.
+        for (BunkerInstance instance : instances) {
+            hologramService.removeRemovalHolograms(instance, world.getName());
+        }
     }
 
 
     /**
      * Tear down session-based systems (NPCs, Holograms) when a bunker world is unloading.
+     * Clones are tracked per world, so this needs neither the owner nor the current config.
      */
     public void teardownRuntimeSystems(World world) {
-
-        UUID ownerId;
-        if (world.getName().equalsIgnoreCase("bunker_preview")) {
-            ownerId = null;
-        } else {
-            ownerId = getOwnerByWorldName(world.getName());
-            if (ownerId == null) {
-                logger.warning("Could not resolve bunker owner for teardown in world: " + world.getName());
-                return;
-            }
-        }
-
-        Set<String> levels;
-        if (ownerId == null) {
-            levels = new LinkedHashSet<>();
-            levels.add("main");
-        } else {
-            levels = getAppliedLevels(ownerId);
-            if (levels.isEmpty()) {
-                levels.add("main");
-            }
-        }
-
-        for (String level : levels) {
-
-            BunkerInstance instance = bunkerConfigManager.getBunkerInstance(level);
-            if (instance == null) continue;
-
-            logger.info("reaching teardown for level " + level + " in world " + world.getName());
-
-            // Remove NPC clones and hologram clones created during the session
-            npcService.removeSessionNpcs(world.getName());
-            hologramService.removeSessionHolograms(instance, world.getName());
-        }
-
+        npcService.removeSessionNpcs(world.getName());
+        hologramService.removeSessionHolograms(world.getName());
         logger.info("Teardown of runtime systems completed for " + world.getName());
     }
+
     private Set<String> getAppliedLevels(UUID ownerId) {
         Set<String> levels = new LinkedHashSet<>();
         levels.add("main");

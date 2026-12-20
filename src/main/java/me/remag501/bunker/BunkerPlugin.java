@@ -20,6 +20,7 @@ import me.remag501.bunker.service.HologramService;
 import me.remag501.bunker.service.NpcService;
 import me.remag501.bunker.service.SchematicService;
 import me.remag501.bunker.service.WorldGuardService;
+import net.citizensnpcs.api.event.CitizensEnableEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.UUID;
@@ -27,6 +28,9 @@ import java.util.UUID;
 public class BunkerPlugin extends JavaPlugin {
 
     public static final UUID SYSTEM_ID = UUID.nameUUIDFromBytes("BUNKER_TASK".getBytes());
+
+    private NpcService npcService;
+    private HologramService hologramService;
 
     @Override
     public void onEnable() {
@@ -42,9 +46,9 @@ public class BunkerPlugin extends JavaPlugin {
         CommandService commandService = BGSApi.commands();
 
         // Create services
-        HologramService hologramService = new HologramService(getLogger());
+        hologramService = new HologramService(getLogger(), bunkerConfigManager::getTemplateHologramNames);
         GeneratorService generatorService = new GeneratorService(taskService, getLogger());
-        NpcService npcService = new NpcService(taskService, getLogger());
+        npcService = new NpcService(taskService, getLogger(), bunkerConfigManager::getTemplateNpcIds);
         SchematicService schematicService = new SchematicService(taskService, getLogger());
         WorldGuardService worldGuardService = new WorldGuardService(getLogger());
         BunkerWorldLifecycleService worldLifecycleService = new BunkerWorldLifecycleService(this, taskService, bunkerConfigManager);
@@ -52,7 +56,15 @@ public class BunkerPlugin extends JavaPlugin {
         // Create managers
         BunkerCreationManager bunkerCreationManager = new BunkerCreationManager(taskService, getLogger(), configManager,
                 bunkerConfigManager, generatorService, hologramService, npcService, schematicService, worldGuardService);
-        AdminManager adminManager = new AdminManager(this, bunkerCreationManager, hologramService, generatorService, worldLifecycleService);
+        AdminManager adminManager = new AdminManager(this, bunkerCreationManager, generatorService, worldLifecycleService);
+
+        // Startup reconcile: no bunker is bootstrapped yet, so every bunker NPC/hologram clone that
+        // exists now is a leftover (crash, older version, plugin reload). Citizens loads its saved
+        // NPCs a tick after it enables, so run the NPC pass again once it has.
+        npcService.removeOrphans(null);
+        hologramService.removeOrphans(null);
+        eventService.subscribe(CitizensEnableEvent.class)
+                .handler(event -> npcService.removeOrphans(null));
 
         // Register listeners
         new OpenContainer(eventService);
@@ -76,6 +88,14 @@ public class BunkerPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        // Worlds still loaded at shutdown never fire WorldUnloadEvent, so their NPC clones would
+        // otherwise be saved by Citizens (which disables after us, since we depend on it).
+        if (npcService != null) {
+            npcService.removeAllSessionNpcs();
+        }
+        if (hologramService != null) {
+            hologramService.removeAllSessionHolograms();
+        }
         BGSApi.events().unregisterListener(SYSTEM_ID, BunkerWorldLifecycleListener.NAMESPACE);
     }
 
