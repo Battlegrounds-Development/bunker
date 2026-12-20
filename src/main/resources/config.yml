@@ -2,7 +2,7 @@
 # Version 1.2
 
 # Edit the message sent to players went to need command usage
-argCommandUsage: "Invalid arguments! Use /bunker [buy/home/visit]"
+argCommandUsage: "Invalid arguments! Use /bunker [home]"
 visitCommandUsage: "Usage: /bunker visit [player]"
 # Edit the message sent to the player when using /bunker home
 homeMsg: "Teleporting you to your bunker..."

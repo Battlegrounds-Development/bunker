@@ -56,7 +56,7 @@ public class BunkerAdminCommand implements CommandExecutor, TabCompleter {
         }
 
         if (args.length == 0) {
-            sender.sendMessage(ChatColor.RED + "Usage: /bunkeradmin <add|preview|migrate|upgrade|tp>");
+            sender.sendMessage(ChatColor.RED + "Usage: /bunkeradmin <add|preview|upgrade|playerupgrade|tp|reload|migrate>");
             return true;
         }
 
@@ -150,7 +150,7 @@ public class BunkerAdminCommand implements CommandExecutor, TabCompleter {
 
             case "playerupgrade":
                 if (args.length < 3) {
-                    sender.sendMessage(ChatColor.RED + "Usage: /bunker playerupgrade <player> <level>");
+                    sender.sendMessage(ChatColor.RED + "Usage: /bunkeradmin playerupgrade <player> <level>");
                     return true;
                 }
 
@@ -186,7 +186,7 @@ public class BunkerAdminCommand implements CommandExecutor, TabCompleter {
                 return true;
 
             default:
-                sender.sendMessage(ChatColor.RED + "Unknown subcommand. Use add, preview, migrate, upgrade, or tp.");
+                sender.sendMessage(ChatColor.RED + "Unknown subcommand. Use add, preview, upgrade, playerupgrade, tp, reload or migrate.");
                 return true;
         }
     }
