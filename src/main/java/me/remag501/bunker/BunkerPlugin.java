@@ -20,6 +20,7 @@ import me.remag501.bunker.service.HologramService;
 import me.remag501.bunker.service.NpcService;
 import me.remag501.bunker.service.SchematicService;
 import me.remag501.bunker.service.WorldGuardService;
+import net.citizensnpcs.api.event.CitizensEnableEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.UUID;
@@ -56,6 +57,14 @@ public class BunkerPlugin extends JavaPlugin {
         BunkerCreationManager bunkerCreationManager = new BunkerCreationManager(taskService, getLogger(), configManager,
                 bunkerConfigManager, generatorService, hologramService, npcService, schematicService, worldGuardService);
         AdminManager adminManager = new AdminManager(this, bunkerCreationManager, generatorService, worldLifecycleService);
+
+        // Startup reconcile: no bunker is bootstrapped yet, so every bunker NPC/hologram clone that
+        // exists now is a leftover (crash, older version, plugin reload). Citizens loads its saved
+        // NPCs a tick after it enables, so run the NPC pass again once it has.
+        npcService.removeOrphans(null);
+        hologramService.removeOrphans(null);
+        eventService.subscribe(CitizensEnableEvent.class)
+                .handler(event -> npcService.removeOrphans(null));
 
         // Register listeners
         new OpenContainer(eventService);
